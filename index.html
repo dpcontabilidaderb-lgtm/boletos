@@ -627,13 +627,14 @@ function confirmar(msg,ok){dform.innerHTML=`<p style="margin-top:0">${esc(msg)}<
 function pedirTexto(msg,ok){dform.innerHTML=`<label style="display:flex;flex-direction:column;gap:6px">${esc(msg)}<input type="text" id="dlgIn" required></label><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" value="n" formnovalidate>Cancelar</button><button class="btn pri" value="s">Salvar</button></div>`;dlg.onclose=()=>{if(dlg.returnValue==='s')ok(document.getElementById('dlgIn').value)};dlg.showModal()}
 
 // ---------- roteamento ----------
-function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#painel').slice(1),fn=V[v]||V.painel;if(!comps().includes(selComp))selComp=defaultComp();
+function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#preencher').slice(1),fn=V[v]||V.preencher;if(!comps().includes(selComp))selComp=defaultComp();
   document.querySelectorAll('nav.side a').forEach(a=>a.classList.toggle('on',a.dataset.v===(V[v]?v:'painel')));
   document.getElementById('view').innerHTML=fn();bindSel();document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});fn.after&&fn.after();
   document.getElementById('salvoInfo').textContent='Última alteração: '+new Date(S.salvoEm+(S.salvoEm.endsWith('Z')?'':'Z')).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea')||dlg.open)return;if(e.key==='ArrowLeft')irMes(-1);if(e.key==='ArrowRight')irMes(1)});
 window.addEventListener('hashchange',()=>{render();if(restaurando){restaurando=false;if(rolarPara!=null){scrollTo(0,rolarPara);rolarPara=null}}else scrollTo(0,0)});
 selComp=defaultComp();
+try{history.replaceState(null,'',location.pathname+location.search+'#preencher')}catch(e){} // abre sempre em Preencher passo a passo
 try{const u=JSON.parse(sessionStorage.getItem('rb-ui')||'null');sessionStorage.removeItem('rb-ui');if(u&&Date.now()-u.t<120000){if(comps().includes(u.c))selComp=u.c;Object.assign(W,u.w);if(u.h&&location.hash!==u.h){restaurando=true;location.hash=u.h}rolarPara=u.y||0}}catch(e){}
 const appEl=document.getElementById('app');try{if(localStorage.getItem('rb-menu-mini')==='1')appEl.classList.add('mini')}catch(e){}
 document.getElementById('tgMenu').onclick=()=>{appEl.classList.toggle('mini');try{localStorage.setItem('rb-menu-mini',appEl.classList.contains('mini')?'1':'0')}catch(e){}};
