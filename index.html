@@ -42,6 +42,7 @@ details.grp{margin:4px 0 8px}details.grp summary{cursor:pointer;font-size:13.5px
 .wz{max-width:760px;margin:0 auto}.wz .q{font-size:clamp(22px,3vw,28px);font-weight:700;line-height:1.2;margin:6px 0 6px}.wz .help{color:var(--mut);margin-bottom:18px}
 .big{display:grid;gap:10px}.big button{min-height:60px;font-size:17px;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;padding:12px 18px;border-radius:12px}.big button small{display:block;font-weight:400;color:var(--mut);font-size:13px}
 .big button.sel{background:var(--okbg);border-color:var(--ok);box-shadow:inset 4px 0 0 var(--ok)}.big button.sel::after{content:'✓ resposta marcada';font-size:12px;font-weight:700;color:var(--ok);margin-top:2px}.big button:focus:not(:focus-visible){outline:none}.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.pick button{text-align:left;min-height:96px;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;border-radius:14px}
+.trim{display:grid;gap:6px;width:100%;margin-top:6px;font-size:12px}.trim>span{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.trim em{font-style:normal;font-weight:700;width:100%}.trim b{border:1px solid currentColor;border-radius:6px;padding:1px 5px;font-weight:600;white-space:nowrap}.trim u{text-decoration:none;display:inline-block;margin-left:3px;padding:0 4px;border-radius:4px;background:#C9A23A;color:#1d1d1d;font-weight:800}.trim .g{color:var(--ok)}.trim .g b::before{content:'✓ '}.trim .fz{color:var(--warn)}
 .chk{list-style:none;margin:6px 0 8px;padding:0;width:100%;font-size:13px;display:grid;gap:3px}.chk li{display:grid;grid-template-columns:16px auto 1fr;gap:6px;align-items:baseline}
 .chk i{font-style:normal;font-weight:700;text-align:center}.chk em{font-style:normal;text-align:right;color:var(--mut)}
 .chk li.f i,.chk li.f em{color:var(--ok)}.chk li.p{color:var(--warn);font-weight:600}.chk li.p em{color:var(--warn)}.chk li.n{color:var(--mut)}
@@ -165,6 +166,14 @@ let selComp=null,restaurando=false,rolarPara=null;
 const semAc=t=>String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const MNU=MN.map(semAc);
 function mesesCob(r){const s=new Set();r.meses.forEach(t=>{const u=semAc(t);MNU.forEach((m,i)=>{if(new RegExp('\\b'+m+'\\b').test(u))s.add(i+1)})});if(!s.size)s.add(+r.c.slice(5));return[...s].sort((a,b)=>a-b)}
+// trimestral: até que mês os boletos já foram gerados (olhando a partir da competência c)
+const somaMes=(c,n)=>{const t=+c.slice(0,4)*12+(+c.slice(5)-1)+n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0')};
+const compsCob=r=>{const mi=+r.c.slice(5);return mesesCob(r).map(m=>{let d=(m-mi+12)%12;if(d>6)d-=12;return somaMes(r.c,d)}).sort()};
+function geradoAte(n,c){const rs=S.registros.filter(r=>r.n===n&&!r.cob),ok=r=>S.registros.some(x=>x.n===n&&(x.cob===r.c||(!x.cob&&x.c>r.c)))||ETAPAS.every(k=>r.e[k].s!=='pendente');
+  const f=rs.filter(r=>r.c<=c&&ok(r)).sort((a,b)=>a.c.localeCompare(b.c)).pop();return f?compsCob(f):null}
+const chipMes=(n,c)=>{const cap=(cond(n).capina||[]).includes(+c.slice(5));return `<b${cap?' title="Tem capina"':''}>${MA[+c.slice(5)-1]}/${c.slice(2,4)}${cap?'<u>C</u>':''}</b>`};
+function faixaTrim(r){if(cond(r.n).periodicidade!=='trimestral'){if(!(cond(r.n).capina||[]).includes(+r.c.slice(5)))return '';return `<span class="trim"><span class="${ETAPAS.some(k=>stOf(r,k)==='pendente')?'fz':'g'}">${chipMes(r.n,r.c)}</span></span>`}const g=geradoAte(r.n,r.c),falta=r.cob?[]:compsCob(r).filter(c=>!g||c>g[g.length-1]),l=a=>a.map(c=>chipMes(r.n,c)).join('');
+  return `<span class="trim">${g?`<span class="g"><em>Gerado até ${compLong(g[g.length-1])}</em>${l(g)}</span>`:''}${falta.length?`<span class="fz"><em>A gerar agora</em>${l(falta)}</span>`:''}</span>`}
 const nomesM=a=>a.map(m=>MN[m-1].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' e $1');
 function avisos(r){if(r.cob)return[];const cd=cond(r.n),ms=mesesCob(r),o=[],mi=+r.c.slice(5);
   const cap=ms.filter(m=>(cd.capina||[]).includes(m));if(cap.length)o.push({k:'capina',t:'Capina',d:`Boleto de ${nomesM(cap)} tem CAPINA${cd.valorCapina?' de '+cd.valorCapina:''}. Lançar a taxa de capina no boleto antes de gerar a remessa.`});
@@ -549,10 +558,10 @@ function detalheReg(r){const L=[],li=(st,t,d)=>L.push(`<li class="${st}"><i>${st
   const na=ETAPAS.filter(k=>stOf(r,k)==='na');if(na.length)li('n','Não se aplica',na.map(k=>ETN[k]).join(', '));
   return L.join('')}
 V.preencher=()=>{const rs=regsDe(selComp);
- if(!W.id||!rs.some(r=>r.id===W.id)){W.id=null;return `<div class="top"><div><h1>Preencher ${compLong(selComp)}</h1><div class="sub">Toque no condomínio e responda as perguntas. Tudo é salvo na hora; não precisa saber Excel.</div></div><div class="tools">${seletorMes()}</div></div>
+ if(!W.id||!rs.some(r=>r.id===W.id)){W.id=null;return `<div class="top"><div><h1>Preencher ${compLong(selComp)}</h1><div class="sub">Toque no condomínio e responda as perguntas. Tudo é salvo na hora; não precisa saber Excel. <b>C</b> = mês com capina.</div></div><div class="tools">${seletorMes()}</div></div>
   <div class="pick">${rs.map(r=>{const p=prog([r]),k=passosDe(r)[primeiroPendente(r)],ok=r.cob||k==='fim';return `<button class="btn" data-pick="${r.id}"><b style="font-size:17px">${esc(r.n)}</b>
   <span style="font-size:13px;font-weight:700;color:${ok?'var(--ok)':'var(--warn)'}">${r.cob?'✓ Trimestral: emitido em '+compLong(r.cob):k==='fim'?'✓ Tudo preenchido':'Próximo passo: '+({capina:'lançar capina',avisos:'conferir avisos',sindico:'síndico e cota'}[k]||ETN[k])}</span>
-  <ul class="chk">${detalheReg(r)}</ul><span class="meter" style="width:100%;margin-top:auto"><i style="width:${Math.round(p.p*100)}%"></i></span></button>`}).join('')||'<div class="empty card">Nenhum condomínio nesta competência. Abra o mês na tela Controle do mês.</div>'}</div>`}
+${faixaTrim(r)}<ul class="chk">${detalheReg(r)}</ul><span class="meter" style="width:100%;margin-top:auto"><i style="width:${Math.round(p.p*100)}%"></i></span></button>`}).join('')||'<div class="empty card">Nenhum condomínio nesta competência. Abra o mês na tela Controle do mês.</div>'}</div>`}
  const r=S.registros.find(x=>x.id===W.id),cd=cond(r.n),ps=passosDe(r);W.p=Math.max(0,Math.min(W.p,ps.length-1));const ps_=ps[W.p];
  const vis=ps.filter(k=>!pulaPasso(r,k)),nAt=vis.indexOf(ps_)+1;let corpo='';
  if(ps_==='trimestral'){const f=fonteDe(r);corpo=`<div class="q">Este mês já foi emitido</div><div class="help">${esc(r.n)} é trimestral: os boletos de ${MN[+r.c.slice(5)-1].toLowerCase()} foram emitidos em <b>${compLong(r.cob)}</b>${f?' ('+esc(f.meses.join(', '))+')':''}. Não há nada a fazer neste mês.</div>
@@ -622,13 +631,14 @@ function confirmar(msg,ok){dform.innerHTML=`<p style="margin-top:0">${esc(msg)}<
 function pedirTexto(msg,ok){dform.innerHTML=`<label style="display:flex;flex-direction:column;gap:6px">${esc(msg)}<input type="text" id="dlgIn" required></label><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" value="n" formnovalidate>Cancelar</button><button class="btn pri" value="s">Salvar</button></div>`;dlg.onclose=()=>{if(dlg.returnValue==='s')ok(document.getElementById('dlgIn').value)};dlg.showModal()}
 
 // ---------- roteamento ----------
-function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#painel').slice(1),fn=V[v]||V.painel;if(!comps().includes(selComp))selComp=defaultComp();
+function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#preencher').slice(1),fn=V[v]||V.preencher;if(!comps().includes(selComp))selComp=defaultComp();
   document.querySelectorAll('nav.side a').forEach(a=>a.classList.toggle('on',a.dataset.v===(V[v]?v:'painel')));
   document.getElementById('view').innerHTML=fn();bindSel();document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});fn.after&&fn.after();
   document.getElementById('salvoInfo').textContent='Última alteração: '+new Date(S.salvoEm+(S.salvoEm.endsWith('Z')?'':'Z')).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea')||dlg.open)return;if(e.key==='ArrowLeft')irMes(-1);if(e.key==='ArrowRight')irMes(1)});
 window.addEventListener('hashchange',()=>{render();if(restaurando){restaurando=false;if(rolarPara!=null){scrollTo(0,rolarPara);rolarPara=null}}else scrollTo(0,0)});
 selComp=defaultComp();
+try{history.replaceState(null,'',location.pathname+location.search+'#preencher')}catch(e){} // abre sempre em Preencher passo a passo
 try{const u=JSON.parse(sessionStorage.getItem('rb-ui')||'null');sessionStorage.removeItem('rb-ui');if(u&&Date.now()-u.t<120000){if(comps().includes(u.c))selComp=u.c;Object.assign(W,u.w);if(u.h&&location.hash!==u.h){restaurando=true;location.hash=u.h}rolarPara=u.y||0}}catch(e){}
 const appEl=document.getElementById('app');try{if(localStorage.getItem('rb-menu-mini')==='1')appEl.classList.add('mini')}catch(e){}
 document.getElementById('tgMenu').onclick=()=>{appEl.classList.toggle('mini');try{localStorage.setItem('rb-menu-mini',appEl.classList.contains('mini')?'1':'0')}catch(e){}};
