@@ -112,6 +112,10 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:12px}.stack td:empty{display:none}.stack td.cn{padding-inline-start:0}.stack td.cn::before{display:none}.stack tfoot{display:none}}
 @media print{nav.side,.tools,.save,.filters,.pager{display:none!important}.app{display:block}.card{break-inside:avoid}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#view .prevbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#fbf3dc;border:2px solid var(--gold);border-radius:12px;padding:12px 16px;margin:0 0 16px;color:#5a4200;font-size:14px}
+#view .prevbar>div{flex:1 1 260px;min-width:0}
+#view.prevmode [data-pick],#view.prevmode .kc,#view.prevmode input,#view.prevmode select:not(#selComp),#view.prevmode textarea{pointer-events:none}
+#view.prevmode button:disabled{opacity:1;cursor:default}
 </style>
 <!--H2-->
 </head>
@@ -156,8 +160,14 @@ const nextComp=c=>{let y=+c.slice(0,4),m=+c.slice(5)+1;if(m>12){m=1;y++}return y
 const comps=()=>[...new Set(S.registros.map(r=>r.c))].sort();
 const aberto=c=>S.abertos.includes(c);
 const cond=n=>S.condominios.find(c=>c.nome===n)||{nome:n,capina:[],envelopeRB:false};
-const regsDe=c=>S.registros.filter(r=>r.c===c).sort((a,b)=>a.n.localeCompare(b.n));
-const fonteDe=r=>r&&r.cob?S.registros.find(x=>x.n===r.n&&x.c===r.cob)||null:null;
+let PV={};
+const regsDe=c=>(PV[c]?PV[c].slice():S.registros.filter(r=>r.c===c)).sort((a,b)=>a.n.localeCompare(b.n));
+const isPrev=c=>!!PV[c];
+const compsNav=()=>[...comps(),...Object.keys(PV).sort()];
+const ENV_PADRAO={"FLORESTAL":41,"JARDINS D'ALDEIA II":6,"MANILHA RESIDENCE II":59};
+function calcPrev(){S.condominios.forEach(c=>{if(c.envCorreio==null&&ENV_PADRAO[c.nome]!=null){c.envCorreio=ENV_PADRAO[c.nome];c.envelopeRB=true}});PV={};const cs=comps();if(!cs.length)return;let ult=cs[cs.length-1],antes=S.registros.filter(r=>r.c===ult);
+ for(let i=0;i<12;i++){const prox=nextComp(ult);const regs=S.condominios.filter(c=>c.ativo).map(c=>{const ant=antes.find(r=>r.n===c.nome);const r=novoReg(prox,c.nome,ant);r.id='prev-'+prox+'-'+c.nome;r.prev=true;return r});PV[prox]=regs;antes=regs;ult=prox}}
+const fonteDe=r=>r&&r.cob?(S.registros.find(x=>x.n===r.n&&x.c===r.cob)||(PV[r.cob]||[]).find(x=>x.n===r.n)||null):null;
 const stOf=(r,k)=>{if(r.cob){const o=fonteDe(r);if(!o)return 'semdata';const s=o.e[k].s;return s==='pendente'?'semdata':s}const s=r.e[k].s;return s==='pendente'&&!aberto(r.c)?'vazio':s};
 function prog(rs){let f=0,t=0;for(const r of rs)for(const k of ETAPAS){const s=stOf(r,k);if(s==='na'||s==='vazio'||s==='semdata')continue;t++;if(s==='feito')f++}return{f,t,p:t?f/t:1}}
 function fase(r){const p=k=>stOf(r,k)==='pendente';if(p('remessa'))return 0;if(p('group'))return 1;if(p('correio')||p('portaria'))return 2;return 3}
@@ -382,10 +392,10 @@ function barras(svg,labels,series,cores,fmt){const draw=()=>{const W=svg.clientW
 
 // ---------- views ----------
 const V={};
-function seletorMes(){const cs=comps(),i=cs.indexOf(selComp);return `<div class="mnav"><button class="btn" id="mPrev" ${i>0?'':'disabled'} aria-label="Mês anterior" title="Mês anterior">‹</button>
- <label class="mcur" title="Clique para escolher outro mês"><b>${compLong(selComp)}</b><small>${aberto(selComp)?'em aberto':'fechado'}</small><select id="selComp" aria-label="Escolher competência">${cs.slice().reverse().map(c=>`<option value="${c}" ${c===selComp?'selected':''}>${compLong(c)}${aberto(c)?' • em aberto':''}</option>`).join('')}</select></label>
+function seletorMes(){const cs=compsNav(),i=cs.indexOf(selComp);return `<div class="mnav"><button class="btn" id="mPrev" ${i>0?'':'disabled'} aria-label="Mês anterior" title="Mês anterior">‹</button>
+ <label class="mcur" title="Clique para escolher outro mês"><b>${compLong(selComp)}</b><small>${isPrev(selComp)?'previsão':aberto(selComp)?'em aberto':'fechado'}</small><select id="selComp" aria-label="Escolher competência">${cs.slice().reverse().map(c=>`<option value="${c}" ${c===selComp?'selected':''}>${compLong(c)}${aberto(c)?' • em aberto':''}</option>`).join('')}</select></label>
  <button class="btn" id="mNext" ${i<cs.length-1?'':'disabled'} aria-label="Próximo mês" title="Próximo mês">›</button></div>`}
-function irMes(d){const cs=comps(),i=cs.indexOf(selComp)+d;if(i<0||i>=cs.length)return;selComp=cs[i];W.id=null;render()}
+function irMes(d){const cs=compsNav(),i=cs.indexOf(selComp)+d;if(i<0||i>=cs.length)return;selComp=cs[i];W.id=null;render()}
 function bindSel(){const s=document.getElementById('selComp');if(s)s.onchange=()=>{selComp=s.value;W.id=null;render()};
  const p=document.getElementById('mPrev'),n=document.getElementById('mNext');if(p)p.onclick=()=>irMes(-1);if(n)n.onclick=()=>irMes(1)}
 function chipEtapa(r,k){const s=stOf(r,k),e=(r.cob&&fonteDe(r)||r).e[k];const t=s==='feito'?'✓ '+dbr(e.d).slice(0,5):s==='na'?'n/a':s==='pendente'?'Pendente':s==='semdata'?'sem data':'—';return `<span class="chip ${s}" title="${esc(ETN[k]+(e.o?' — '+e.o:''))}">${esc(t)}</span>`}
@@ -426,8 +436,8 @@ V.painel.after=()=>{bindConf();const anos=[...new Set(S.registros.map(r=>r.c.sli
 V.mes=()=>{const rs=regsDe(selComp),fora=S.condominios.filter(c=>c.ativo&&!rs.some(r=>r.n===c.nome)),env=envelopes(selComp),ultimo=comps().pop();
   return `<div class="top"><div><h1>Controle de ${compLong(selComp)}</h1><div class="sub">Marque cada etapa com a data. "Hoje" preenche a data de hoje.</div></div><div class="tools">${seletorMes()}
    ${selComp===ultimo?`<button class="btn gold" id="novoMes">Abrir ${compLong(nextComp(ultimo))}</button>`:''}
-   <button class="btn" id="togFech">${aberto(selComp)?'Fechar competência':'Reabrir competência'}</button></div></div>
-  <div class="card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:16px;align-items:center"><b>Envelopes RB</b><span>Precisa: <b>${int(env.total)}</b></span><label>Temos <input type="number" id="envTemos" min="0" style="width:110px" value="${env.temos??''}"></label><span>Falta: <b style="color:${env.falta?'var(--bad)':'inherit'}">${env.falta==null?'—':int(env.falta)}</b></span>
+   <button class="btn" id="togFech" ${isPrev(selComp)?'style="display:none"':''}>${aberto(selComp)?'Fechar competência':'Reabrir competência'}</button></div></div>
+  <div class="card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:16px;align-items:center"><b>Envelopes (Correios)</b><span>Precisa: <b>${int(env.total)}</b></span><label>Temos <input type="number" id="envTemos" min="0" style="width:110px" value="${env.temos??''}"></label><span>Falta: <b style="color:${env.falta?'var(--bad)':'inherit'}">${env.falta==null?'—':int(env.falta)}</b></span>
    ${fora.length?`<span style="margin-left:auto;display:flex;gap:6px"><select id="addCond">${fora.map(c=>`<option>${esc(c.nome)}</option>`).join('')}</select><button class="btn" id="btnAdd">Incluir no mês</button></span>`:''}</div>
   <div class="mes-cards">${rs.map(r=>{const pg=prog([r]);if(r.cob)return `<div class="card mc" data-id="${r.id}"><div class="hd"><div><h3>${esc(r.n)}</h3><div class="sub">${esc(cond(r.n).cnpj||'')}</div></div><span class="chip feito">Concluído</span></div>
    <div class="av ok"><b>Trimestral</b><span>Boletos deste mês emitidos em ${compLong(r.cob)} (${esc(r.meses.join(', '))}).</span></div>
@@ -460,7 +470,7 @@ V.mes.after=()=>{bindConf();const g=id=>S.registros.find(r=>r.id===id);
     S.condominios.filter(c=>c.ativo).forEach(c=>{const ant=regsDe(selComp).find(r=>r.n===c.nome);S.registros.push(novoReg(prox,c.nome,ant))});if(!S.abertos.includes(prox))S.abertos.push(prox);selComp=prox;mudou();render();toast(compLong(prox)+' aberto')})}};
 function novoReg(c,nome,ant){const n=Date.now().toString(36)+Math.random().toString(36).slice(2,6),cd=cond(nome),mi=+c.slice(5);
   if(cd.periodicidade==='trimestral'&&ant){const f=ant.cob?fonteDe(ant):ant;if(f&&mesesCob(f).includes(mi))return{id:'r'+n,c,n:nome,cob:f.c,meses:f.meses.slice(),capina:[],alt:f.alt,e:Object.fromEntries(ETAPAS.map(k=>[k,{s:'na',d:null,o:''}])),pag:'',valor:null,reemb:'',qc:0,qp:0,qo:0,obs:''}}
-  const trim=cd.periodicidade==='trimestral';
+  const trim=cd.periodicidade==='trimestral';if(ant&&ant.cob)ant=fonteDe(ant)||ant;
   return{id:'r'+n,c,n:nome,meses:trim?[0,1,2].map(i=>MN[(mi-1+i)%12].toUpperCase()):[MN[mi-1].toUpperCase()],capina:ant?ant.capina.slice():cd.capina.map(m=>MN[m-1].toUpperCase()),alt:ant?ant.alt:(cd.reajuste?'TODO MÊS DE '+MN[cd.reajuste-1].toUpperCase():''),
    e:Object.fromEntries(ETAPAS.map(k=>[k,{s:ant&&ant.e[k].s==='na'?'na':'pendente',d:null,o:ant&&ant.e[k].s==='na'?ant.e[k].o:''}])),pag:'',valor:null,reemb:'',qc:ant?ant.qc:0,qp:ant?ant.qp:0,qo:0,obs:''}}
 
@@ -547,7 +557,7 @@ function primeiroPendente(r){if(r.cob)return 0;const ps=passosDe(r);for(let i=0;
   if(ETAPAS.includes(k)&&r.e[k].s==='pendente')return i;if(k==='qtd'&&(r.e.correio.s!=='na'||r.e.portaria.s!=='na')&&!(r.qc||r.qp))return i}
   return ps.indexOf('fim')}
 function zerarReg(r){delete r.capOk;ETAPAS.forEach(k=>{if(r.e[k].s!=='na'){r.e[k].s='pendente';r.e[k].d=null}});r.qc=0;r.qp=0;r.valor=null;r.reemb='';r.obs='';r.conf={};delete r.sind;delete r.cotaNova}
-const etnQ=(r,k)=>{const q=k==='correio'?cond(r.n).envCorreio:null;return ETN[k]+(q?' <small style="font-weight:600;color:var(--muted,#667)">· '+q+' envelopes</small>':'')};
+const etnQ=(r,k)=>{const q=k==='correio'&&!r.cob?cond(r.n).envCorreio:null;return ETN[k]+(q?' <small style="font-weight:600;color:var(--muted,#667)">· '+q+' envelopes</small>':'')};
 function detalheReg(r){const L=[],li=(st,t,d)=>L.push(`<li class="${st}"><i>${st==='f'?'✓':st==='p'?'○':'–'}</i><span>${t}</span><em>${d}</em></li>`);
   if(r.cob){const f=fonteDe(r);ETAPAS.forEach(k=>{const s=stOf(r,k);if(s==='na')return;li(s==='feito'?'f':'n',etnQ(r,k),s==='feito'?dbr(f.e[k].d):'sem data')});return L.join('')}
   const av=avisos(r),cd=cond(r.n);
@@ -631,9 +641,13 @@ function confirmar(msg,ok){dform.innerHTML=`<p style="margin-top:0">${esc(msg)}<
 function pedirTexto(msg,ok){dform.innerHTML=`<label style="display:flex;flex-direction:column;gap:6px">${esc(msg)}<input type="text" id="dlgIn" required></label><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" value="n" formnovalidate>Cancelar</button><button class="btn pri" value="s">Salvar</button></div>`;dlg.onclose=()=>{if(dlg.returnValue==='s')ok(document.getElementById('dlgIn').value)};dlg.showModal()}
 
 // ---------- roteamento ----------
-function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#preencher').slice(1),fn=V[v]||V.preencher;if(!comps().includes(selComp))selComp=defaultComp();
+function marcaPrev(vw){const pode=selComp===nextComp(comps()[comps().length-1]);
+ const b=document.createElement('div');b.className='prevbar';b.innerHTML='<div><b>Previsão — mês ainda não aberto.</b> Mostra capina, 13º, AGO, trimestrais e envelopes pelas regras do cadastro. Nada aqui é salvo e não dá para preencher.</div>'+(pode?'<button class="btn gold" id="abrirPrev">Abrir '+esc(compLong(selComp))+'</button>':'<span class="muted">Para abrir, abra antes '+esc(compLong(nextComp(comps()[comps().length-1])))+'.</span>');
+ vw.prepend(b);vw.querySelectorAll('input,select,textarea,button,[draggable]').forEach(el=>{if(el.closest('.mnav')||el.id==='abrirPrev'||el.dataset.go!=null)return;if(el.hasAttribute('draggable'))el.setAttribute('draggable','false');el.disabled=true;el.tabIndex=-1});
+ const ab=document.getElementById('abrirPrev');if(ab)ab.onclick=()=>{snapshot();const prox=selComp,ult=comps()[comps().length-1];S.condominios.filter(c=>c.ativo).forEach(c=>{if(S.registros.some(r=>r.c===prox&&r.n===c.nome))return;const ant=S.registros.find(r=>r.c===ult&&r.n===c.nome);S.registros.push(novoReg(prox,c.nome,ant))});if(!S.abertos.includes(prox))S.abertos.push(prox);mudou();render();toast(compLong(prox)+' aberto')}}
+function render(){if(!S.registros.length){document.getElementById('view').innerHTML='<div class="empty card" style="margin-top:40px">Carregando os dados da equipe…</div>';return}const v=(location.hash||'#preencher').slice(1),fn=V[v]||V.preencher;calcPrev();if(!compsNav().includes(selComp))selComp=defaultComp();
   document.querySelectorAll('nav.side a').forEach(a=>a.classList.toggle('on',a.dataset.v===(V[v]?v:'painel')));
-  document.getElementById('view').innerHTML=fn();bindSel();document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});fn.after&&fn.after();
+  const vw=document.getElementById('view');vw.innerHTML=fn();vw.classList.toggle('prevmode',isPrev(selComp));if(isPrev(selComp))marcaPrev(vw);bindSel();document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});fn.after&&fn.after();
   document.getElementById('salvoInfo').textContent='Última alteração: '+new Date(S.salvoEm+(S.salvoEm.endsWith('Z')?'':'Z')).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea')||dlg.open)return;if(e.key==='ArrowLeft')irMes(-1);if(e.key==='ArrowRight')irMes(1)});
 window.addEventListener('hashchange',()=>{render();if(restaurando){restaurando=false;if(rolarPara!=null){scrollTo(0,rolarPara);rolarPara=null}}else scrollTo(0,0)});
